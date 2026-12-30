@@ -1,3 +1,4 @@
+
 import streamlit as st
 from algorithm import (
     batch_gcd_attack,
@@ -5,23 +6,24 @@ from algorithm import (
     generate_2048_dataset,
     generate_rsa_target,
     generate_single_2048,
+    inspect_pem_certificate,
     parse_real_public_key,
     ultra_breaker_v4,
 )
 
 st.set_page_config(
-    page_title="منصة تحليل وكسر التشفير v1.0", page_icon="🛡️", layout="wide"
+    page_title="منصة تحليل وكسر التشفير v1.1", page_icon="🛡️", layout="wide"
 )
-st.title("🛡️ المنصة المتكاملة لتحليل وكسر التشفير (v1.0)")
+st.title("🛡️ المنصة المتكاملة لتحليل وكسر التشفير (v1.1)")
 
-tab1, tab2, tab3, tab4 = st.tabs([
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "⚡ المحرك المتوازي (40-96 بت)",
     "🎯 تقارب 2048-بت",
     "🕸️ الصيد الجماعي (Batch GCD)",
-    "📂 فاحص المفاتيح الحقيقية (.pem/.pub)",
+    "📂 فاحص المفاتيح (.pem/.pub)",
+    "📜 عارض الشهادات الرقمية",
 ])
 
-# --- التبويب 1: v0.4 ---
 with tab1:
   st.subheader("محرك الكسر المتوازي وتجميع القواسم")
   bits = st.slider("اختر حجم المفتاح (بالبت):", 40, 96, 72, 2)
@@ -42,7 +44,6 @@ with tab1:
           "السرعة", f"{int(steps/elapsed if elapsed>0 else steps):,} خطوة/ث"
       )
 
-# --- التبويب 2: تقارب 2048-بت ---
 with tab2:
   st.subheader("اختبار ثغرة تقارب العوامل الأولية (2048-بت)")
   mode = st.radio(
@@ -64,7 +65,6 @@ with tab2:
       else:
         st.error("صمد المفتاح! لا توجد ثغرة تقارب.")
 
-# --- التبويب 3: Batch GCD ---
 with tab3:
   st.subheader("مسح قاعدة بيانات 2048-بت واكتشاف العوامل المشتركة")
   num_keys = st.slider("عدد المفاتيح:", 4, 15, 6)
@@ -92,13 +92,8 @@ with tab3:
       else:
         st.info(f"جميع المفاتيح سليمة ({elapsed:.6f} ثانية).")
 
-# --- التبويب 4: فاحص المفاتيح الحقيقية ---
 with tab4:
-  st.subheader("رفع وفحص ملف مفتاح عام حقيقي (.pem أو .pub)")
-  st.write(
-      "ارفع ملف مفتاح RSA عام لاستخراج معاملاته وفحصها ضد ثغرات التقارب"
-      " والعوامل الصغيرة."
-  )
+  st.subheader("رفع وفحص ملف مفتاح عام (.pem أو .pub)")
   uploaded_file = st.file_uploader(
       "اختر ملف المفتاح:", type=["pem", "pub", "txt"]
   )
@@ -108,23 +103,41 @@ with tab4:
       st.success(f"تمت قراءة المفتاح بنجاح! الحجم الفعلي: **{key_bits}-بت**")
       st.write(f"الأس العام (e): **{e_real}**")
       st.text_area("الرقم العام المستخرج (N):", str(n_real), height=110)
-
-      if st.button("🔍 بدء الفحص الأمني للمفتاح الحقيقي"):
+      if st.button("🔍 بدء الفحص الأمني للمفتاح"):
         with st.spinner("جاري فحص المفتاح ضد الثغرات الرياضية..."):
           p, q, steps, elapsed = break_2048_fermat(n_real, max_steps=100000)
         if p:
           st.error(
-              f"⚠️ تحذير خطير: المفتاح ضعيف وتم كسره في {elapsed:.4f} ثانية!"
+              f"⚠️ تحذير: المفتاح ضعيف وتم كسره في {elapsed:.4f} ثانية!"
           )
           st.text_area("العامل المكتشف (p):", str(p), height=80)
         else:
           st.success(
-              "✅ اجتاز المفتاح الفحص الأولي بنجاح (لا توجد ثغرة تقارب أو"
-              " عوامل صغيرة)."
+              "✅ اجتاز المفتاح الفحص بنجاح (لا توجد ثغرة تقارب)."
           )
     except Exception as err:
-      st.error(
-          f"تعذرت قراءة الملف. تأكد أنه مفتاح RSA عام بصيغة PEM أو SSH."
-          f" ({err})"
-      )
+      st.error(f"تعذرت قراءة الملف: {err}")
+
+with tab5:
+  st.subheader("تحليل بيانات الشهادات الرقمية (PEM Certificate Viewer)")
+  st.caption(
+      "الصق نص أي شهادة رقمية بصيغة PEM هنا لعرض نوع التشفير وطول المفتاح"
+      " وتاريخ الانتهاء."
+  )
+  pem_input = st.text_area(
+      "نص الشهادة (-----BEGIN CERTIFICATE-----):", height=160
+  )
+  if st.button("🔎 قراءة خصائص الشهادة"):
+    if pem_input.strip():
+      try:
+        info = inspect_pem_certificate(pem_input)
+        c1, c2 = st.columns(2)
+        c1.metric("نوع الخوارزمية", info["type"])
+        c2.metric("طول المفتاح", f"{info['bits']}-بت")
+        st.write(f"**الجهة المُصدرة:** `{info['issuer']}`")
+        st.write(f"**تاريخ الانتهاء:** `{info['expires']}`")
+      except Exception as e:
+        st.error(f"تأكد من لصق نص شهادة PEM صحيح: {e}")
+    else:
+      st.warning("يرجى لصق نص الشهادة أولاً.")
 
