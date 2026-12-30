@@ -1,48 +1,130 @@
-
 import streamlit as st
-from algorithm import break_2048_hunter, generate_2048_target
-
-st.set_page_config(page_title="صائد ثغرات 2048-بت", page_icon="🛡️")
-st.title("🛡️ مختبر كسر تشفير 2048-بت (v0.5)")
-st.write(
-    "اختبر قدرة خوارزميتك على كسر مفاتيح 2048-بت عملاقة (617 خانة) عند وجود"
-    " ثغرات في التوليد."
+from algorithm import (
+    batch_gcd_attack,
+    break_2048_fermat,
+    generate_2048_dataset,
+    generate_rsa_target,
+    generate_single_2048,
+    parse_real_public_key,
+    ultra_breaker_v4,
 )
 
-mode = st.radio(
-    "اختر نوع مفتاح 2048-بت:",
-    [
-        "مفتاح 2048-بت به ثغرة تقارب (قابل للكسر)",
-        "مفتاح 2048-بت سليم (معيار البنوك)",
-    ],
+st.set_page_config(
+    page_title="منصة تحليل وكسر التشفير v1.0", page_icon="🛡️", layout="wide"
 )
+st.title("🛡️ المنصة المتكاملة لتحليل وكسر التشفير (v1.0)")
 
-if st.button("توليد مفتاح 2048-بت عملاق (N)"):
-  with st.spinner("جاري توليد عددين أوليين بحجم 1024-بت لكل منهما..."):
-    is_vuln = "ثغرة" in mode
-    p, q, N = generate_2048_target(vulnerable=is_vuln)
-    st.session_state["target_2048"] = N
+tab1, tab2, tab3, tab4 = st.tabs([
+    "⚡ المحرك المتوازي (40-96 بت)",
+    "🎯 تقارب 2048-بت",
+    "🕸️ الصيد الجماعي (Batch GCD)",
+    "📂 فاحص المفاتيح الحقيقية (.pem/.pub)",
+])
 
-if "target_2048" in st.session_state:
-  N = st.session_state["target_2048"]
-  st.text_area(
-      f"الرقم العام (N) - الطول: {len(str(N))} خانة عشرية:",
-      str(N),
-      height=150,
+# --- التبويب 1: v0.4 ---
+with tab1:
+  st.subheader("محرك الكسر المتوازي وتجميع القواسم")
+  bits = st.slider("اختر حجم المفتاح (بالبت):", 40, 96, 72, 2)
+  if st.button("توليد هدف متوسط (N)"):
+    _, _, N = generate_rsa_target(bits)
+    st.session_state["target_N"] = N
+  if "target_N" in st.session_state:
+    N = st.session_state["target_N"]
+    st.info(f"الرقم العام ({bits}-بت): **{N}**")
+    if st.button("🔥 إطلاق الهجوم المتوازي"):
+      with st.spinner("جاري المعالجة المتوازية..."):
+        p, q, steps, elapsed = ultra_breaker_v4(N, workers=4)
+      st.success(f"تم الكسر! العوامل: **{p}** × **{q}**")
+      c1, c2, c3 = st.columns(3)
+      c1.metric("الوقت", f"{elapsed:.4f} ثانية")
+      c2.metric("الخطوات", f"{steps:,}")
+      c3.metric(
+          "السرعة", f"{int(steps/elapsed if elapsed>0 else steps):,} خطوة/ث"
+      )
+
+# --- التبويب 2: تقارب 2048-بت ---
+with tab2:
+  st.subheader("اختبار ثغرة تقارب العوامل الأولية (2048-بت)")
+  mode = st.radio(
+      "نوع المفتاح:",
+      ["مفتاح 2048-بت به ثغرة تقارب", "مفتاح 2048-بت سليم (معيار البنوك)"],
   )
+  if st.button("توليد مفتاح 2048-بت"):
+    with st.spinner("جاري توليد 617 خانة..."):
+      _, _, N = generate_single_2048(vulnerable="ثغرة" in mode)
+      st.session_state["single_2048"] = N
+  if "single_2048" in st.session_state:
+    N = st.session_state["single_2048"]
+    st.text_area("الرقم العام (N):", str(N), height=110)
+    if st.button("🚀 إطلاق هجوم التقارب"):
+      p, q, steps, elapsed = break_2048_fermat(N)
+      if p:
+        st.success(f"تم الكسر في {elapsed:.4f} ثانية ({steps:,} خطوة)!")
+        st.text_area("العامل الأول (p):", str(p), height=80)
+      else:
+        st.error("صمد المفتاح! لا توجد ثغرة تقارب.")
 
-  if st.button("🚀 إطلاق صائد الثغرات على 2048-بت"):
-    with st.spinner("جاري تحليل الرقم العملاق..."):
-      p, q, steps, elapsed = break_2048_hunter(N)
+# --- التبويب 3: Batch GCD ---
+with tab3:
+  st.subheader("مسح قاعدة بيانات 2048-بت واكتشاف العوامل المشتركة")
+  num_keys = st.slider("عدد المفاتيح:", 4, 15, 6)
+  inject = st.checkbox("حقن ثغرة عامل مشترك بين مفتاحين", value=True)
+  if st.button("توليد قاعدة بيانات 2048-بت"):
+    with st.spinner("جاري توليد المفاتيح العملاقة..."):
+      st.session_state["dataset_2048"] = generate_2048_dataset(
+          count=num_keys, inject_flaw=inject
+      )
+  if "dataset_2048" in st.session_state:
+    keys = st.session_state["dataset_2048"]
+    if st.button("⚡ تنفيذ هجوم Batch GCD الجماعي"):
+      results, elapsed = batch_gcd_attack(keys)
+      if results:
+        st.success(
+            f"تم اختراق مفتاحين من حجم 2048-بت في {elapsed:.6f} ثانية!"
+        )
+        for res in results:
+          st.warning(
+              f"تم كسر المفتاح #{res['key1_idx']} والمفتاح #{res['key2_idx']}!"
+          )
+          st.text_area(
+              "العامل المشترك (p):", str(res["shared_p"]), height=90
+          )
+      else:
+        st.info(f"جميع المفاتيح سليمة ({elapsed:.6f} ثانية).")
 
-    if p:
-      st.success(f"تم كسر مفتاح 2048-بت في {elapsed:.4f} ثانية فقط!")
-      st.metric("عدد الخطوات الحسابية", f"{steps:,}")
-      st.text_area("العامل الأول المكتشف (p):", str(p), height=100)
-      st.text_area("العامل الثاني المكتشف (q):", str(q), height=100)
-    else:
+# --- التبويب 4: فاحص المفاتيح الحقيقية ---
+with tab4:
+  st.subheader("رفع وفحص ملف مفتاح عام حقيقي (.pem أو .pub)")
+  st.write(
+      "ارفع ملف مفتاح RSA عام لاستخراج معاملاته وفحصها ضد ثغرات التقارب"
+      " والعوامل الصغيرة."
+  )
+  uploaded_file = st.file_uploader(
+      "اختر ملف المفتاح:", type=["pem", "pub", "txt"]
+  )
+  if uploaded_file is not None:
+    try:
+      n_real, e_real, key_bits = parse_real_public_key(uploaded_file.read())
+      st.success(f"تمت قراءة المفتاح بنجاح! الحجم الفعلي: **{key_bits}-بت**")
+      st.write(f"الأس العام (e): **{e_real}**")
+      st.text_area("الرقم العام المستخرج (N):", str(n_real), height=110)
+
+      if st.button("🔍 بدء الفحص الأمني للمفتاح الحقيقي"):
+        with st.spinner("جاري فحص المفتاح ضد الثغرات الرياضية..."):
+          p, q, steps, elapsed = break_2048_fermat(n_real, max_steps=100000)
+        if p:
+          st.error(
+              f"⚠️ تحذير خطير: المفتاح ضعيف وتم كسره في {elapsed:.4f} ثانية!"
+          )
+          st.text_area("العامل المكتشف (p):", str(p), height=80)
+        else:
+          st.success(
+              "✅ اجتاز المفتاح الفحص الأولي بنجاح (لا توجد ثغرة تقارب أو"
+              " عوامل صغيرة)."
+          )
+    except Exception as err:
       st.error(
-          f"صمد المفتاح بعد {steps:,} خطوة! هذا المفتاح سليم رياضياً ولا يحتوي"
-          " على ثغرة تقارب."
+          f"تعذرت قراءة الملف. تأكد أنه مفتاح RSA عام بصيغة PEM أو SSH."
+          f" ({err})"
       )
 
