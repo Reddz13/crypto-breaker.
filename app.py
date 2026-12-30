@@ -141,3 +141,59 @@ with tab5:
     else:
       st.warning("يرجى لصق نص الشهادة أولاً.")
 
+import streamlit as st
+from algorithm import (
+    batch_gcd_attack,
+    break_2048_fermat,
+    custom_residue_sieve_breaker,
+    generate_2048_dataset,
+    generate_rsa_target,
+    generate_single_2048,
+    inspect_pem_certificate,
+    parse_real_public_key,
+    ultra_breaker_v4,
+)
+
+st.set_page_config(
+    page_title="منصة تحليل وكسر التشفير v1.2", page_icon="🧠", layout="wide"
+)
+st.title("🧠 المنصة المتكاملة لتحليل وكسر التشفير (v1.2)")
+
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
+    "⚡ المحرك المتوازي",
+    "🎯 تقارب 2048-بت",
+    "🕸️ الصيد الجماعي",
+    "📂 فاحص الملفات",
+    "📜 عارض الشهادات",
+    "🧠 خوارزميتي المبتكرة (v1.2)",
+])
+
+# (تبقى أكواد tab1 إلى tab5 كما هي تماماً)
+
+# --- التبويب 6: خوارزميتك المبتكرة ---
+with tab6:
+  st.subheader("خوارزمية غربال البقايا الذكي (Smart Residue Sieve)")
+  st.write(
+      "تعتمد هذه الخوارزمية على تحليل البقايا التربيعية للرقم المشفر لاستبعاد"
+      " 75% من العمليات الحسابية قبل بدء الكسر."
+  )
+
+  c_bits = st.slider(
+      "اختر حجم المفتاح للاختبار:", 32, 80, 56, 2, key="custom_bits"
+  )
+  if st.button("توليد هدف لاختبار الخوارزمية المبتكرة"):
+    _, _, N_custom = generate_rsa_target(c_bits)
+    st.session_state["custom_N"] = N_custom
+
+  if "custom_N" in st.session_state:
+    N_c = st.session_state["custom_N"]
+    st.info(f"الرقم المستهدف (N): **{N_c}**")
+    if st.button("🚀 تشغيل خوارزميتي المبتكرة"):
+      p, q, steps, skipped, elapsed = custom_residue_sieve_breaker(N_c)
+      st.success(f"تم الكسر بنجاح! العوامل: **{p}** × **{q}**")
+      col1, col2, col3 = st.columns(3)
+      col1.metric("الوقت المستغرق", f"{elapsed:.5f} ثانية")
+      col2.metric("الخطوات المنفذة", f"{steps:,}")
+      col3.metric("احتمالات مستبعدة بذكاء", f"{skipped:,}")
+
+
