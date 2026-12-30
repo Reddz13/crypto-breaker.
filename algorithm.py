@@ -1,12 +1,12 @@
 
-
 import concurrent.futures
 import math
 import random
 import time
+from cryptography import x509
 from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec, rsa
 
-# --- 1. أدوات الفحص والتوليد الأساسية ---
 def is_prime(n):
   if n < 2:
     return False
@@ -50,7 +50,6 @@ def next_prime(n):
     n += 2
   return n
 
-# --- 2. محرك v0.4 (المتوازي للمفاتيح المتوسطة) ---
 def generate_rsa_target(bits=64):
   min_val = 2 ** (bits // 2 - 1)
   max_val = 2 ** (bits // 2) - 1
@@ -121,7 +120,6 @@ def ultra_breaker_v4(N, workers=4):
         if factor:
           return factor, N // factor, total_steps, time.perf_counter() - start_time
 
-# --- 3. محركات 2048-بت (التقارب + الصيد الجماعي) ---
 def generate_single_2048(vulnerable=True):
   half_bits = 1024
   p = next_prime(random.getrandbits(half_bits) | (1 << (half_bits - 1)) | 1)
@@ -182,12 +180,39 @@ def batch_gcd_attack(keys_list):
         })
   return compromised, time.perf_counter() - start_time
 
-# --- 4. قارئ وفاحص ملفات المفاتيح الحقيقية (.pem / .pub) ---
 def parse_real_public_key(file_bytes):
-  """استخراج الرقم العام N وحجم المفتاح من ملفات PEM أو OpenSSH الحقيقية"""
   try:
     pub_key = serialization.load_pem_public_key(file_bytes)
   except Exception:
     pub_key = serialization.load_ssh_public_key(file_bytes)
   numbers = pub_key.public_numbers()
   return numbers.n, numbers.e, pub_key.key_size
+
+def inspect_pem_certificate(pem_text):
+  """قراءة بيانات شهادة رقمية بصيغة PEM محلياً لعرض نوع وقوة التشفير"""
+  cert = x509.load_pem_x509_certificate(pem_text.encode("utf-8"))
+  pub_key = cert.public_key()
+  if isinstance(pub_key, rsa.RSAPublicKey):
+    numbers = pub_key.public_numbers()
+    return {
+        "type": "RSA",
+        "bits": pub_key.key_size,
+        "n": numbers.n,
+        "issuer": cert.issuer.rfc4514_string(),
+        "expires": str(cert.not_valid_after_utc),
+    }
+  elif isinstance(pub_key, ec.EllipticCurvePublicKey):
+    return {
+        "type": f"ECC ({pub_key.curve.name})",
+        "bits": pub_key.key_size,
+        "n": None,
+        "issuer": cert.issuer.rfc4514_string(),
+        "expires": str(cert.not_valid_after_utc),
+    }
+  return {
+      "type": "أخرى",
+      "bits": 0,
+      "n": None,
+      "issuer": cert.issuer.rfc4514_string(),
+      "expires": str(cert.not_valid_after_utc),
+  }
