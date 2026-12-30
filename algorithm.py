@@ -1,4 +1,3 @@
-
 import concurrent.futures
 import math
 import random
@@ -216,3 +215,48 @@ def inspect_pem_certificate(pem_text):
       "issuer": cert.issuer.rfc4514_string(),
       "expires": str(cert.not_valid_after_utc),
   }
+
+def custom_residue_sieve_breaker(N):
+  """
+    خوارزمية غربال البقايا الذكي (ابتكار مخصص v1.2):
+    تستبعد 75% من الاحتمالات رياضياً عبر تحليل بصمة الرقم N قبل بدء البحث.
+    """
+  start_time = time.perf_counter()
+  steps = 0
+
+  if N % 2 == 0:
+    return 2, N // 2, 1, 0, time.perf_counter() - start_time
+
+  # المرحلة 1: تحليل البصمة الرياضية للرقم N (استبعاد الاحتمالات المستحيلة)
+  a = math.isqrt(N)
+  if a * a == N:
+    return a, a, 1, 0, time.perf_counter() - start_time
+
+  # تحديد البقايا الصالحة فقط لـ a^2 - N = b^2 (mod 16)
+  valid_mod16 = {0, 1, 4, 9}
+  candidates_a = []
+  search_window = 50000
+  skipped = 0
+
+  for offset in range(1, search_window + 1):
+    cand = a + offset
+    rem = (cand * cand - N) % 16
+    if rem in valid_mod16:
+      candidates_a.append(cand)
+    else:
+      skipped += 1
+
+  # المرحلة 2: البحث الموجه في الاحتمالات الناجية فقط
+  for cand in candidates_a:
+    steps += 1
+    b2 = cand * cand - N
+    b = math.isqrt(b2)
+    if b * b == b2:
+      elapsed = time.perf_counter() - start_time
+      return cand - b, cand + b, steps, skipped, elapsed
+
+  # المرحلة 3: الانتقال للمحرك المتوازي إذا كان النطاق أوسع
+  p, q, p_steps, _ = ultra_breaker_v4(N, workers=4)
+  elapsed = time.perf_counter() - start_time
+  return p, q, steps + p_steps, skipped, elapsed
+
