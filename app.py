@@ -195,6 +195,44 @@ with tab6:
       col1.metric("الوقت المستغرق", f"{elapsed:.5f} ثانية")
       col2.metric("الخطوات المنفذة", f"{steps:,}")
       col3.metric("احتمالات مستبعدة بذكاء", f"{skipped:,}")
+        # أضف هذا التبويب السابع في نهاية ملف app.py
+with tab7:
+  st.subheader("إدخال رقم مشفر يدوياً (من تحديات CryptoHack أو CTF)")
+  manual_n_str = st.text_area(
+      "الصق الرقم العام (N) هنا:", height=120, key="t7_input"
+  )
+  attack_type = st.radio(
+      "اختر محرك الكسر المناسب:",
+      [
+          "🧠 خوارزميتي المبتكرة (غربال البقايا v1.2)",
+          "⚡ المحرك المتوازي (للأرقام المتوسطة)",
+          "🎯 هجوم التقارب (للأرقام العملاقة 2048-بت)",
+      ],
+      key="t7_mode",
+  )
+
+  if st.button("🚀 ابدأ الكسر الفوري", key="t7_run"):
+    if manual_n_str.strip().isdigit():
+      N_manual = int(manual_n_str.strip())
+      with st.spinner("جاري تحليل الرقم واستخراج العوامل..."):
+        if "المبتكرة" in attack_type:
+          p, q, steps, _, elapsed = custom_residue_sieve_breaker(N_manual)
+        elif "المتوازي" in attack_type:
+          p, q, steps, elapsed = ultra_breaker_v4(N_manual, workers=4)
+        else:
+          p, q, steps, elapsed = break_2048_fermat(
+              N_manual, max_steps=200000
+          )
+
+      if p:
+        st.success(f"تم الكسر بنجاح في {elapsed:.5f} ثانية!")
+        st.text_area("العامل الأول (p):", str(p), height=80, key="t7_p")
+        st.text_area("العامل الثاني (q):", str(q), height=80, key="t7_q")
+      else:
+        st.error("لم يتم العثور على عوامل في النطاق المحدد، جرب محركاً آخر.")
+    else:
+      st.warning("يرجى إدخال أرقام صحيحة فقط بدون مسافات أو أحرف.")
+
 
 
 
